@@ -1,0 +1,11 @@
+Schift-Voice-0.5B-KDA
+Copyright 2026 Schift Inc.
+
+This product includes software and model derivatives based on:
+- Qwen3-TTS-12Hz-0.6B-CustomVoice (Alibaba Cloud / Qwen Team),
+  licensed under the Apache License, Version 2.0.
+  https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice
+
+This product implements Kimi Delta Attention (Gated Delta Rule Linear
+Attention) layers for upper-layer acoustic rendering and uses the
+Schift VoiceMarket (.svoice / .semo) pickle-free open pack specification.

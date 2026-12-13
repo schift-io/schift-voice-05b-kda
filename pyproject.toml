@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "schift-voice-kda"
+version = "0.1.0"
+description = "Schift-Voice-0.5B-KDA: 0.495B Active KO/EN/JA 1-Pass Expressive TTS Runtime with Kimi Delta Attention and Schift VoiceMarket (.svoice/.semo) support"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.3.0",
+    "transformers>=4.57.0",
+    "qwen-tts>=0.1.0",
+    "soundfile>=0.12.1",
+    "numpy>=1.26.0",
+]
+
+[project.optional-dependencies]
+cuda = ["triton>=3.0.0"]
+
+[project.scripts]
+schift-voice-kda = "schift_voice_kda.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["schift_voice_kda*"]
