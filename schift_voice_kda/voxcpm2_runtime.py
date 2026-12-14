@@ -14,7 +14,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .pack_format import load_semo, load_svoice_v2, save_svoice_v2
+from .pack_format import SVoiceCrossBridge, load_semo, load_svoice_bridge, load_svoice_v2, save_svoice_v2
 
 
 class DisentangledEmoInjector(nn.Module):
@@ -47,6 +47,7 @@ class SchiftVoiceVoxCPM2:
         voxcpm2_dir: str | Path,
         emo_injector_ckpt: str | Path | None = None,
         semo_path: str | Path | None = None,
+        bridge_ckpt: str | Path | None = None,
         device: str = "cuda:0",
     ):
         from voxcpm import VoxCPM
@@ -60,6 +61,15 @@ class SchiftVoiceVoxCPM2:
             self.emo_inj = DisentangledEmoInjector(2048, 2048).to(self.device).eval()
             sd = torch.load(str(emo_injector_ckpt), map_location=self.device, weights_only=False)
             self.emo_inj.load_state_dict(sd["emo_inj"], strict=True)
+
+        self.bridge: SVoiceCrossBridge | None = None
+        resolved_bridge = Path(bridge_ckpt) if bridge_ckpt is not None else None
+        if resolved_bridge is None and emo_injector_ckpt is not None:
+            cand = Path(emo_injector_ckpt).parent / "svoice_v1_v2_bridge.pt"
+            if cand.exists():
+                resolved_bridge = cand
+        if resolved_bridge is not None and resolved_bridge.exists():
+            self.bridge = load_svoice_bridge(resolved_bridge, device=str(self.device))
 
         self.emo_diffs: dict[str, torch.Tensor] = {}
         if semo_path is not None:
@@ -86,7 +96,8 @@ class SchiftVoiceVoxCPM2:
         w16 = w16[: int(16000 * max_sec)]
         x16 = torch.from_numpy(w16).float().view(1, 1, -1).to(self.device)
         z = self.model.audio_vae.encode(x16, 16000)[0].cpu()  # [64, T_25hz]
-        return save_svoice_v2(out_path, z, name=name, license_name=license_name)
+        xv = self.bridge.v2_to_v1(z) if self.bridge is not None else None
+        return save_svoice_v2(out_path, z, name=name, license_name=license_name, x_vector=xv)
 
     @torch.inference_mode()
     def synthesize(
@@ -113,7 +124,7 @@ class SchiftVoiceVoxCPM2:
         dev = self.device
         P = model.patch_size
 
-        z_ref, _ = load_svoice_v2(svoice_path)  # [64, T_25hz]
+        z_ref, _ = load_svoice_v2(svoice_path, bridge=self.bridge)  # [64, T_25hz] (v2 native or v1 via bridge)
         z_t = z_ref.float().transpose(0, 1)
         rem = z_t.shape[0] % P
         if rem != 0:

@@ -23,7 +23,7 @@ from transformers.cache_utils import DynamicCache
 
 from .injector import TokenGatedResidualInjector
 from .kda import KDAHybridLayer
-from .pack_format import load_semo, load_svoice
+from .pack_format import SVoiceCrossBridge, load_semo, load_svoice, load_svoice_bridge
 
 LangCode = Literal["ko", "en", "ja"]
 LANG_MAP: dict[LangCode, str] = {"ko": "korean", "en": "english", "ja": "japanese"}
@@ -64,10 +64,16 @@ class SchiftVoiceKDA:
         device: str | None = None,
         dtype: torch.dtype = torch.bfloat16,
         compile_model: bool = False,
+        bridge_ckpt: str | Path | None = None,
     ):
         self.bundle_dir = Path(bundle_dir)
         self.device = device or ("cuda:0" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
         self.dtype = dtype
+
+        self.bridge: SVoiceCrossBridge | None = None
+        cand_bridge = Path(bridge_ckpt) if bridge_ckpt is not None else (self.bundle_dir / "svoice_v1_v2_bridge.pt")
+        if cand_bridge.exists():
+            self.bridge = load_svoice_bridge(cand_bridge, device=self.device)
 
         from qwen_tts import Qwen3TTSModel
 
@@ -145,7 +151,7 @@ class SchiftVoiceKDA:
         max_steps: int = 150,
     ) -> tuple[np.ndarray, int]:
         self.set_language(lang)
-        spk_2048, _ = load_svoice(svoice_path)
+        spk_2048, _ = load_svoice(svoice_path, bridge=self.bridge)
         emo_bank, _ = load_semo(semo_path)
         if emotion not in emo_bank:
             raise KeyError(f"Emotion '{emotion}' not found in {semo_path}. Available: {sorted(emo_bank.keys())}")
