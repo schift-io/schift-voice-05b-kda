@@ -19,7 +19,6 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from qwen_tts import Qwen3TTSModel
 from transformers.cache_utils import DynamicCache
 
 from .injector import TokenGatedResidualInjector
@@ -69,6 +68,8 @@ class SchiftVoiceKDA:
         self.bundle_dir = Path(bundle_dir)
         self.device = device or ("cuda:0" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
         self.dtype = dtype
+
+        from qwen_tts import Qwen3TTSModel
 
         self.model = Qwen3TTSModel.from_pretrained(base_model_id, device_map=self.device, dtype=self.dtype)
         self.talker = self.model.model.talker

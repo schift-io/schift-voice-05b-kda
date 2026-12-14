@@ -17,6 +17,7 @@ import numpy as np
 import torch
 
 SVOICE_SCHEMA = "schift.svoice.v1"
+SVOICE_V2_SCHEMA = "schift.svoice.v2"
 SEMO_SCHEMA = "schift.semo.v1"
 DEFAULT_HUB_URL = os.environ.get("SCHIFT_VOICEMARKET_HUB", "https://hub.schift.io/voicemarket/v1")
 
@@ -80,6 +81,53 @@ def load_svoice(path: str | Path) -> tuple[torch.Tensor, dict[str, Any]]:
     return vec, meta
 
 
+def save_svoice_v2(
+    path: str | Path,
+    vae2_latents: torch.Tensor,
+    *,
+    name: str,
+    pack_id: str = "",
+    author: str = "schift",
+    license_name: str = "Apache-2.0",
+    languages: list[str] | None = None,
+    x_vector: torch.Tensor | None = None,
+    description: str = "",
+) -> Path:
+    """Save pickle-free Canonical .svoice v2 (~12.9 KB JSON, AudioVAE V2 3s latents, zero raw WAV)."""
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    payload: dict[str, Any] = {
+        "schema": SVOICE_V2_SCHEMA,
+        "pack_id": pack_id or f"{author}/{name}",
+        "name": name,
+        "author": author,
+        "license": license_name,
+        "languages": languages or ["ko", "en", "ja", "zh"],
+        "description": description,
+        "backbone": "voxcpm2-48k-disentangled",
+        "vae2_latents": _encode_tensor(vae2_latents),
+    }
+    if x_vector is not None:
+        payload["x_vector"] = _encode_tensor(x_vector.view(-1))
+    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return out
+
+
+def load_svoice_v2(path: str | Path) -> tuple[torch.Tensor, dict[str, Any]]:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("schema") != SVOICE_V2_SCHEMA:
+        raise ValueError(f"Invalid .svoice v2 schema: {data.get('schema')}")
+    lat = _decode_tensor(data["vae2_latents"])
+    if lat.ndim != 2 or lat.shape[0] != 64:
+        raise ValueError(f"Expected vae2_latents shape [64, T], got {list(lat.shape)}")
+    if "x_vector" in data:
+        xv = _decode_tensor(data["x_vector"])
+        if xv.ndim != 1 or xv.shape[0] != 2048:
+            raise ValueError(f"Expected optional x_vector shape [2048], got {list(xv.shape)}")
+    meta = {k: v for k, v in data.items() if k not in ("vae2_latents", "x_vector")}
+    return lat, meta
+
+
 def save_semo(
     path: str | Path,
     embeddings: dict[str, torch.Tensor],
@@ -125,6 +173,9 @@ def verify_pack_integrity(path: str | Path) -> dict[str, Any]:
     if schema == SVOICE_SCHEMA:
         vec, meta = load_svoice(p)
         return {"ok": True, "schema": schema, "shape": list(vec.shape), "meta": meta}
+    if schema == SVOICE_V2_SCHEMA:
+        lat, meta = load_svoice_v2(p)
+        return {"ok": True, "schema": schema, "shape": list(lat.shape), "meta": meta}
     if schema == SEMO_SCHEMA:
         embs, meta = load_semo(p)
         return {"ok": True, "schema": schema, "num_tags": len(embs), "meta": meta}
